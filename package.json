@@ -7,6 +7,7 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "test:fingerprint-device-memory": "node scripts/test-fingerprint-device-memory.mjs",
     "postinstall": "node setup.js",
     "build:win": "npm run build && electron-builder --win",
     "build:mac": "npm run build && electron-builder --mac",
@@ -16,17 +17,26 @@
     "appId": "com.geekez.browser",
     "productName": "GeekEZ Browser",
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "electronLanguages": [
+      "en-US",
+      "zh-CN",
+      "zh-TW"
+    ],
+    "afterPack": "./scripts/after-pack-prune-locales.cjs",
     "directories": {
       "output": "dist"
     },
     "files": [
-      "**/*",
-      "!**/*.ts",
-      "!*.map",
-      "!package-lock.json",
-      "!dist",
-      "!_Trash_Bin",
-      "!release"
+      "out/**",
+      "node_modules/**",
+      "package.json",
+      "!**/*.map",
+      "!dist/**",
+      "!docs/**",
+      "!resources/**",
+      "!src/**",
+      "!_Trash_Bin/**",
+      "!release/**"
     ],
     "extraResources": [
       {
@@ -42,6 +52,22 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "resources/logo.svg",
+        "to": "logo.svg"
+      },
+      {
+        "from": "resources/logo.ico",
+        "to": "logo.ico"
+      },
+      {
+        "from": "resources/icon.ico",
+        "to": "icon.ico"
+      },
+      {
+        "from": "resources/使用说明.txt",
+        "to": "使用说明.txt"
       }
     ],
     "win": {
