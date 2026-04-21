@@ -493,6 +493,17 @@ function asNumber(value) {
     return Number.isFinite(num) ? num : null;
 }
 
+function normalizeDeviceMemory(value) {
+    const parsed = asNumber(value);
+    if (parsed === null) return null;
+
+    const chromiumBuckets = [0.25, 0.5, 1, 2, 4, 8];
+    for (const bucket of chromiumBuckets) {
+        if (parsed <= bucket) return bucket;
+    }
+    return 8;
+}
+
 function resolveRuntimePlatform(explicitPlatform) {
     if (explicitPlatform === 'Win32') return 'windows';
     if (explicitPlatform === 'MacIntel') return 'mac';
@@ -723,12 +734,9 @@ function generateFingerprint(options = {}) {
 
     const webgl = resolveWebglProfile(runtimePlatform, options.webglProfile || options.webglProfileId, options.webgl);
     const tlsClientHello = resolveTlsClientHello(options.tlsClientHello, resolvedBrowserType, resolvedBrowserMajorVersion, uaMode);
-    const userAgentMetadata = uaMode === 'none'
-        ? null
-        : {
-            ...defaultUaMetadata,
-            ...(options.userAgentMetadata || {})
-        };
+    // UA-CH metadata must stay derived from the active browser/platform identity.
+    // Reusing saved historical metadata here causes detector-visible mismatches.
+    const userAgentMetadata = uaMode === 'none' ? null : defaultUaMetadata;
     const userAgent = uaMode === 'none'
         ? null
         : (options.userAgent || buildUserAgent(resolvedBrowserType, resolvedBrowserFullVersion, platformValues.uaPlatformToken));
@@ -741,7 +749,7 @@ function generateFingerprint(options = {}) {
         language,
         languages,
         hardwareConcurrency: asNumber(options.hardwareConcurrency) || getRandom([4, 8, 12, 16]),
-        deviceMemory: asNumber(options.deviceMemory) || getRandom([2, 4, 8, 16]),
+        deviceMemory: normalizeDeviceMemory(options.deviceMemory) || getRandom([2, 4, 8]),
         canvasNoise: options.canvasNoise || {
             r: randInt(-5, 5),
             g: randInt(-5, 5),
@@ -778,35 +786,32 @@ function getInjectScript(fp, profileName, watermarkStyle) {
         try {
             const fp = ${fpJson};
 
-            const makeNative = (func, name) => {
-                const nativeStr = 'function ' + name + '() { [native code] }';
-                Object.defineProperty(func, 'toString', {
-                    value: function() { return nativeStr; },
-                    configurable: true,
-                    writable: true
-                });
-                Object.defineProperty(func.toString, 'toString', {
-                    value: function() { return 'function toString() { [native code] }'; },
-                    configurable: true,
-                    writable: true
-                });
-                return func;
+            const makeNative = (func) => func;
+
+            const buildGetter = (key, value, nativeName) => {
+                const getter = Object.getOwnPropertyDescriptor({
+                    get [key]() {
+                        return value;
+                    }
+                }, key).get;
+                return makeNative(getter, nativeName || ('get ' + key));
             };
 
             const defineValueGetter = (target, key, value, nativeName) => {
                 if (!target) return;
                 try {
-                    const getter = makeNative(function() { return value; }, nativeName || key);
+                    const existing = Object.getOwnPropertyDescriptor(target, key);
+                    const getter = buildGetter(key, value, nativeName);
                     Object.defineProperty(target, key, {
                         get: getter,
-                        configurable: true
+                        configurable: true,
+                        enumerable: existing ? existing.enumerable : true
                     });
                 } catch (e) { }
             };
 
             // --- 1. Basic automation markers cleanup ---
             try {
-                defineValueGetter(Navigator.prototype, 'webdriver', false, 'get webdriver');
                 const cdcRegex = /cdc_[a-zA-Z0-9]+/;
                 Object.keys(window).forEach((key) => {
                     if (cdcRegex.test(key)) {
@@ -877,7 +882,7 @@ function getInjectScript(fp, profileName, watermarkStyle) {
 
             if (enableUaSpoof) {
                 defineValueGetter(Navigator.prototype, 'userAgent', targetUa, 'get userAgent');
-                defineValueGetter(Navigator.prototype, 'appVersion', targetUa.replace(/^Mozilla\//, ''), 'get appVersion');
+                defineValueGetter(Navigator.prototype, 'appVersion', targetUa.replace(/^Mozilla\\//, ''), 'get appVersion');
                 defineValueGetter(Navigator.prototype, 'platform', targetPlatform, 'get platform');
                 defineValueGetter(Navigator.prototype, 'vendor', 'Google Inc.', 'get vendor');
 
@@ -1231,6 +1236,8 @@ function getInjectScript(fp, profileName, watermarkStyle) {
                 const buildWorkerBootstrap = (sourceUrl, isModule) => {
                     const payload = JSON.stringify({
                         uaMode: fp.uaMode || 'spoof',
+                        hardwareConcurrency: fp.hardwareConcurrency,
+                        deviceMemory: fp.deviceMemory,
                         enableWebglSpoof: enableWebglSpoof,
                         userAgent: targetUa,
                         userAgentMetadata: targetMeta,
@@ -1243,22 +1250,27 @@ function getInjectScript(fp, profileName, watermarkStyle) {
 
                     const workerPatch = function(workerPayload) {
                         try {
-                            const makeNative = (func, name) => {
-                                const nativeStr = 'function ' + name + '() { [native code] }';
-                                try {
-                                    Object.defineProperty(func, 'toString', {
-                                        value: function() { return nativeStr; },
-                                        configurable: true
-                                    });
-                                } catch (e) { }
-                                return func;
+                            const makeNative = (func) => func;
+
+                            const buildGetter = (key, value, nativeName) => {
+                                const getter = Object.getOwnPropertyDescriptor({
+                                    get [key]() {
+                                        return value;
+                                    }
+                                }, key).get;
+                                return makeNative(getter, nativeName || ('get ' + key));
                             };
 
                             const defineGetter = (target, key, value, nativeName) => {
                                 if (!target) return;
                                 try {
-                                    const getter = makeNative(function() { return value; }, nativeName || key);
-                                    Object.defineProperty(target, key, { get: getter, configurable: true });
+                                    const existing = Object.getOwnPropertyDescriptor(target, key);
+                                    const getter = buildGetter(key, value, nativeName);
+                                    Object.defineProperty(target, key, {
+                                        get: getter,
+                                        configurable: true,
+                                        enumerable: existing ? existing.enumerable : true
+                                    });
                                 } catch (e) { }
                             };
 
@@ -1274,6 +1286,14 @@ function getInjectScript(fp, profileName, watermarkStyle) {
                                     : [targetLang])
                                 : (Array.isArray(nav.languages) && nav.languages.length > 0 ? nav.languages : [targetLang]);
                             const targetPlatform = workerPayload.platform || '';
+
+                            if (workerPayload.hardwareConcurrency) {
+                                defineGetter(navProto, 'hardwareConcurrency', workerPayload.hardwareConcurrency, 'get hardwareConcurrency');
+                            }
+
+                            if (workerPayload.deviceMemory) {
+                                defineGetter(navProto, 'deviceMemory', workerPayload.deviceMemory, 'get deviceMemory');
+                            }
 
                             const enableWorkerUaSpoof = workerPayload.uaMode !== 'none';
                             if (enableWorkerUaSpoof) {

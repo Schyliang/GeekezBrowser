@@ -7,6 +7,8 @@
   "scripts": {
     "dev": "electron-vite dev",
     "build": "electron-vite build",
+    "test:fingerprint-device-memory": "node scripts/test-fingerprint-device-memory.mjs",
+    "test:fingerprint-stealth": "node scripts/test-fingerprint-stealth.mjs",
     "postinstall": "node setup.js",
     "build:win": "npm run build && electron-builder --win",
     "build:mac": "npm run build && electron-builder --mac",
