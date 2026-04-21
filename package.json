@@ -16,6 +16,12 @@
     "appId": "com.geekez.browser",
     "productName": "GeekEZ Browser",
     "artifactName": "${productName}-${version}-${os}-${arch}.${ext}",
+    "electronLanguages": [
+      "en-US",
+      "zh-CN",
+      "zh-TW"
+    ],
+    "afterPack": "./scripts/after-pack-prune-locales.cjs",
     "directories": {
       "output": "dist"
     },
