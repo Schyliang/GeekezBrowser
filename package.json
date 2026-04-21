@@ -20,13 +20,16 @@
       "output": "dist"
     },
     "files": [
-      "**/*",
-      "!**/*.ts",
-      "!*.map",
-      "!package-lock.json",
-      "!dist",
-      "!_Trash_Bin",
-      "!release"
+      "out/**",
+      "node_modules/**",
+      "package.json",
+      "!**/*.map",
+      "!dist/**",
+      "!docs/**",
+      "!resources/**",
+      "!src/**",
+      "!_Trash_Bin/**",
+      "!release/**"
     ],
     "extraResources": [
       {
@@ -42,6 +45,22 @@
         "filter": [
           "**/*"
         ]
+      },
+      {
+        "from": "resources/logo.svg",
+        "to": "logo.svg"
+      },
+      {
+        "from": "resources/logo.ico",
+        "to": "logo.ico"
+      },
+      {
+        "from": "resources/icon.ico",
+        "to": "icon.ico"
+      },
+      {
+        "from": "resources/使用说明.txt",
+        "to": "使用说明.txt"
       }
     ],
     "win": {

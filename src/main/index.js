@@ -60,6 +60,8 @@ import { generateFingerprint, getInjectScript } from './fingerprint';
 
 const isDev = !app.isPackaged;
 const RESOURCES_BIN = isDev ? path.join(app.getAppPath(), 'resources', 'bin') : path.join(process.resourcesPath, 'bin');
+const REPO_RESOURCES_DIR = path.join(app.getAppPath(), 'resources');
+const PACKAGED_RESOURCES_DIR = process.resourcesPath;
 // Use platform+arch specific directory for xray binary
 const PLATFORM_ARCH = `${process.platform}-${process.arch}`; // e.g., darwin-arm64, darwin-x64, win32-x64
 const BIN_DIR = path.join(RESOURCES_BIN, PLATFORM_ARCH);
@@ -1866,29 +1868,32 @@ function normalizeTrayImage(image) {
     return image;
 }
 
-async function resolveTrayIconImage() {
-    const platformCandidates = process.platform === 'darwin'
-        ? [
-            path.join(app.getAppPath(), 'resources', 'logo.svg'),
-            path.join(process.resourcesPath, 'logo.svg'),
-            path.join(app.getAppPath(), 'src', 'renderer', 'icon.png')
-        ]
-        : [
-            path.join(app.getAppPath(), 'resources', 'logo.ico'),
-            path.join(app.getAppPath(), 'resources', 'icon.ico'),
-            path.join(app.getAppPath(), 'resources', 'logo.svg')
-        ];
+function getRuntimeAssetCandidates(...relativePaths) {
+    const normalizedPaths = relativePaths.filter(Boolean);
+    const roots = isDev
+        ? [REPO_RESOURCES_DIR, app.getAppPath()]
+        : [PACKAGED_RESOURCES_DIR, REPO_RESOURCES_DIR, app.getAppPath()];
 
+    const candidates = [];
+
+    for (const relativePath of normalizedPaths) {
+        for (const root of roots) {
+            candidates.push(path.join(root, relativePath));
+        }
+    }
+
+    return candidates;
+}
+
+async function resolveTrayIconImage() {
     const candidates = [
-        ...platformCandidates,
-        path.join(app.getAppPath(), 'resources', 'logo.ico'),
-        path.join(app.getAppPath(), 'resources', 'icon.ico'),
-        path.join(app.getAppPath(), 'resources', 'logo.svg'),
-        path.join(app.getAppPath(), 'src', 'renderer', 'icon.png'),
+        ...(process.platform === 'darwin'
+            ? getRuntimeAssetCandidates('logo.svg')
+            : getRuntimeAssetCandidates('logo.ico', 'icon.ico', 'logo.svg')),
+        ...(isDev ? [path.join(app.getAppPath(), 'src', 'renderer', 'icon.png')] : []),
         path.join(process.resourcesPath, 'logo.svg'),
         path.join(process.resourcesPath, 'icon.ico'),
         path.join(process.resourcesPath, 'logo.ico'),
-        path.join(process.resourcesPath, 'icon.png'),
         path.join(__dirname, '..', 'renderer', 'icon.png')
     ];
 
@@ -1910,10 +1915,8 @@ async function resolveTrayIconImage() {
 
 function resolveWindowIconPath() {
     const candidates = [
-        path.join(app.getAppPath(), 'src', 'renderer', 'icon.png'),
-        path.join(app.getAppPath(), 'resources', 'logo.ico'),
-        path.join(app.getAppPath(), 'resources', 'icon.ico'),
-        path.join(process.resourcesPath, 'icon.ico'),
+        ...getRuntimeAssetCandidates('icon.ico', 'logo.ico'),
+        ...(isDev ? [path.join(app.getAppPath(), 'src', 'renderer', 'icon.png')] : []),
         path.join(__dirname, '..', 'renderer', 'icon.png')
     ];
     for (const candidate of candidates) {
